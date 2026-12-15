@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/SupportSystem.AssignmentWorker/SupportSystem.AssignmentWorker.csproj" />
+    <Project Path="src/SupportSystem.NotificationService/SupportSystem.NotificationService.csproj" />
+    <Project Path="src/SupportSystem.Shared/SupportSystem.Shared.csproj" />
+    <Project Path="src/SupportSystem.SupportApi/SupportSystem.SupportApi.csproj" />
+    <Project Path="src/SupportSystem.WebClient/SupportSystem.WebClient.csproj" />
+  </Folder>
+</Solution>
