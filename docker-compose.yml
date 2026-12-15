@@ -1,0 +1,130 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: support-postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-support_db}
+      POSTGRES_USER: ${POSTGRES_USER:-support_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-support_pass}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-support_user} -d ${POSTGRES_DB:-support_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - support-net
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: support-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS:-guest}
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - support-net
+
+  support-api:
+    build:
+      context: .
+      dockerfile: src/SupportSystem.SupportApi/Dockerfile
+    container_name: support-api
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=${POSTGRES_DB:-support_db};Username=${POSTGRES_USER:-support_user};Password=${POSTGRES_PASSWORD:-support_pass}
+      RabbitMQ__HostName: rabbitmq
+      RabbitMQ__Port: 5672
+      RabbitMQ__UserName: ${RABBITMQ_USER:-guest}
+      RabbitMQ__Password: ${RABBITMQ_PASS:-guest}
+    ports:
+      - "5001:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - support-net
+
+  assignment-worker:
+    build:
+      context: .
+      dockerfile: src/SupportSystem.AssignmentWorker/Dockerfile
+    container_name: support-assignment-worker
+    restart: unless-stopped
+    environment:
+      DOTNET_ENVIRONMENT: Production
+      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=${POSTGRES_DB:-support_db};Username=${POSTGRES_USER:-support_user};Password=${POSTGRES_PASSWORD:-support_pass}
+      RabbitMQ__HostName: rabbitmq
+      RabbitMQ__Port: 5672
+      RabbitMQ__UserName: ${RABBITMQ_USER:-guest}
+      RabbitMQ__Password: ${RABBITMQ_PASS:-guest}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - support-net
+
+  notification-service:
+    build:
+      context: .
+      dockerfile: src/SupportSystem.NotificationService/Dockerfile
+    container_name: support-notification-service
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      SupportApi__HubUrl: http://support-api:8080/hubs/tickets
+      RabbitMQ__HostName: rabbitmq
+      RabbitMQ__Port: 5672
+      RabbitMQ__UserName: ${RABBITMQ_USER:-guest}
+      RabbitMQ__Password: ${RABBITMQ_PASS:-guest}
+    ports:
+      - "5002:8080"
+    depends_on:
+      support-api:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - support-net
+
+  web-client:
+    build:
+      context: .
+      dockerfile: src/SupportSystem.WebClient/Dockerfile
+    container_name: support-web-client
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      SupportApi__PublicUrl: http://localhost:5001
+    ports:
+      - "8080:8080"
+    depends_on:
+      support-api:
+        condition: service_started
+    networks:
+      - support-net
+
+volumes:
+  postgres_data:
+  rabbitmq_data:
+
+networks:
+  support-net:
+    driver: bridge

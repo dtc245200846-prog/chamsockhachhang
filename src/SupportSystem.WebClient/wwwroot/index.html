@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Đề tài 07 - Hệ thống Hỗ trợ Yêu cầu Khách hàng</title>
+  <link rel="stylesheet" href="/styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@microsoft/signalr@8.0.7/dist/browser/signalr.min.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="logo-badge">07</div>
+      <div>
+        <h1>Hệ thống Hỗ trợ Yêu cầu Khách hàng</h1>
+        <p class="subtitle">Support API &bull; RabbitMQ &bull; Assignment Worker &bull; PostgreSQL &bull; Notification Service (SignalR)</p>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <div class="subscription-box">
+        <label for="activeUserId">User đang theo dõi:</label>
+        <input id="activeUserId" type="text" value="user-01" placeholder="user-01" />
+        <label class="checkbox-inline">
+          <input id="monitorAllToggle" type="checkbox" checked />
+          Giám sát tất cả
+        </label>
+        <button id="applySubscriptionBtn" class="btn btn-secondary" type="button">Áp dụng</button>
+      </div>
+      <div id="signalrBadge" class="status-pill disconnected">SignalR: Đang kết nối...</div>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- Column 1: Create Ticket -->
+    <section class="card create-panel">
+      <div class="card-header">
+        <h2>1. Tạo yêu cầu mới</h2>
+        <span class="endpoint-tag">POST /tickets</span>
+      </div>
+
+      <form id="createTicketForm" class="form-grid">
+        <div class="form-row two-col">
+          <label>
+            Mã khách hàng (UserId)
+            <input id="formUserId" type="text" value="user-01" required />
+          </label>
+          <label>
+            Tên người gửi
+            <input id="formSenderName" type="text" value="Nguyễn Văn An" required />
+          </label>
+        </div>
+
+        <div class="form-row two-col">
+          <label>
+            Tiêu đề
+            <input id="formTitle" type="text" placeholder="Tóm tắt ngắn gọn vấn đề..." />
+          </label>
+          <label>
+            Mức ưu tiên
+            <select id="formPriority">
+              <option value="Low">Low</option>
+              <option value="Medium" selected>Medium</option>
+              <option value="High">High</option>
+              <option value="Critical">Critical</option>
+            </select>
+          </label>
+        </div>
+
+        <label>
+          Nội dung yêu cầu
+          <textarea id="formDescription" rows="4" placeholder="Mô tả chi tiết lỗi hoặc yêu cầu hỗ trợ..." required></textarea>
+        </label>
+
+        <div class="quick-presets">
+          <span>Mẫu test nhanh:</span>
+          <button type="button" class="btn-chip" data-preset="billing">Thanh toán (Billing)</button>
+          <button type="button" class="btn-chip" data-preset="tech">Lỗi kỹ thuật (Tech)</button>
+          <button type="button" class="btn-chip" data-preset="critical">Khẩn cấp (Critical)</button>
+        </div>
+
+        <button type="submit" class="btn btn-primary">Gửi yêu cầu hỗ trợ</button>
+        <div id="createFeedback" class="feedback hidden"></div>
+      </form>
+
+      <hr class="divider" />
+
+      <div class="card-header">
+        <h2>Thông báo Realtime (SignalR)</h2>
+        <button id="clearFeedBtn" type="button" class="btn-link">Xóa log</button>
+      </div>
+      <div id="realtimeFeed" class="realtime-feed">
+        <div class="empty-state">Chờ sự kiện từ Notification Service...</div>
+      </div>
+    </section>
+
+    <!-- Column 2: Ticket List -->
+    <section class="card list-panel">
+      <div class="card-header">
+        <h2>2. Danh sách yêu cầu</h2>
+        <div class="header-actions">
+          <span class="endpoint-tag">GET /tickets</span>
+          <button id="refreshTicketsBtn" type="button" class="btn btn-secondary">Làm mới</button>
+        </div>
+      </div>
+
+      <div class="filter-bar">
+        <select id="filterStatus">
+          <option value="">Tất cả trạng thái</option>
+          <option value="New">New</option>
+          <option value="Assigned">Assigned</option>
+          <option value="InProgress">InProgress</option>
+          <option value="Resolved">Resolved</option>
+        </select>
+        <select id="filterPriority">
+          <option value="">Tất cả ưu tiên</option>
+          <option value="Low">Low</option>
+          <option value="Medium">Medium</option>
+          <option value="High">High</option>
+          <option value="Critical">Critical</option>
+        </select>
+        <label class="checkbox-inline">
+          <input id="onlyMyUserToggle" type="checkbox" />
+          Chỉ lọc theo User đang theo dõi (GET /users/{id}/tickets)
+        </label>
+      </div>
+
+      <div id="ticketList" class="ticket-list">
+        <div class="empty-state">Đang tải danh sách yêu cầu...</div>
+      </div>
+    </section>
+
+    <!-- Column 3: Ticket Detail & History & Status Update -->
+    <section class="card detail-panel">
+      <div class="card-header">
+        <h2>3. Chi tiết &amp; Lịch sử xử lý</h2>
+        <span class="endpoint-tag">GET /tickets/{id}</span>
+      </div>
+
+      <div id="ticketDetailEmpty" class="empty-state">
+        Chọn một yêu cầu ở danh sách để xem chi tiết, cập nhật trạng thái và theo dõi lịch sử thay đổi.
+      </div>
+
+      <div id="ticketDetailContent" class="hidden">
+        <div class="detail-meta">
+          <div class="detail-title-row">
+            <h3 id="detailTitle"></h3>
+            <span id="detailStatusBadge" class="badge"></span>
+          </div>
+          <p class="detail-id">ID: <code id="detailId"></code> &bull; CorrelationId: <code id="detailCorrelation"></code></p>
+          <div class="meta-grid">
+            <div><span>Người gửi:</span> <strong id="detailSender"></strong> (<code id="detailUserId"></code>)</div>
+            <div><span>Mức ưu tiên:</span> <strong id="detailPriority"></strong></div>
+            <div><span>Người / Nhóm xử lý:</span> <strong id="detailAssignee"></strong></div>
+            <div><span>Cập nhật lúc:</span> <strong id="detailUpdatedAt"></strong></div>
+          </div>
+          <div class="detail-desc" id="detailDescription"></div>
+        </div>
+
+        <form id="updateStatusForm" class="status-form">
+          <div class="card-header compact">
+            <h3>Cập nhật trạng thái</h3>
+            <span class="endpoint-tag">PATCH /tickets/{id}/status</span>
+          </div>
+          <div class="form-row two-col">
+            <label>
+              Trạng thái mới
+              <select id="updateStatusSelect">
+                <option value="Assigned">Assigned</option>
+                <option value="InProgress">InProgress</option>
+                <option value="Resolved">Resolved</option>
+              </select>
+            </label>
+            <label>
+              Nhóm / Nhân viên xử lý
+              <input id="updateAssigneeInput" type="text" placeholder="Giữ nguyên hoặc nhập mới..." />
+            </label>
+          </div>
+          <div class="form-row two-col">
+            <label>
+              Người thực hiện
+              <input id="updateChangedByInput" type="text" value="SupportAgent" />
+            </label>
+            <label>
+              Ghi chú thay đổi
+              <input id="updateNoteInput" type="text" placeholder="Ví dụ: Đang kiểm tra log hệ thống" />
+            </label>
+          </div>
+          <button type="submit" class="btn btn-primary">Cập nhật trạng thái</button>
+          <div id="updateFeedback" class="feedback hidden"></div>
+        </form>
+
+        <div class="history-section">
+          <h3>Lịch sử thay đổi</h3>
+          <div id="historyTimeline" class="timeline"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>
