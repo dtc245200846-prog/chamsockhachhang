@@ -94,6 +94,18 @@ dotnet run --project src/SupportSystem.NotificationService --urls http://localho
 dotnet run --project src/SupportSystem.WebClient --urls http://localhost:8080
 ```
 
+Chạy Console Client demo (kết nối REST + SignalR tự động gửi và theo dõi ticket):
+
+```bash
+dotnet run --project src/SupportSystem.ConsoleClient -- http://localhost:5001 user-01
+```
+
+Chạy Unit Tests (xUnit):
+
+```bash
+dotnet test SupportTicketSystem.slnx
+```
+
 ## 4. Kiểm thử API nhanh (PowerShell / curl)
 
 Tạo ticket mới:
