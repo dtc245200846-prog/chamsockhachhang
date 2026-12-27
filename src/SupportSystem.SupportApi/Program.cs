@@ -5,6 +5,7 @@ using SupportSystem.Shared.Data;
 using SupportSystem.Shared.Domain;
 using SupportSystem.Shared.Messaging;
 using SupportSystem.SupportApi.Hubs;
+using SupportSystem.SupportApi.Middleware;
 using SupportSystem.SupportApi.Services;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -44,6 +45,7 @@ builder.Services.AddHostedService(sp => sp.GetRequiredService<TicketPublisher>()
 var app = builder.Build();
 
 app.UseCors();
+app.UseMiddleware<CorrelationIdMiddleware>();
 
 await DatabaseInitializer.EnsureDatabaseReadyAsync(app.Services, app.Logger);
 
@@ -83,11 +85,7 @@ app.MapPost("/tickets", async (
         return Results.BadRequest(new { error = "Description (nội dung yêu cầu) không được để trống." });
     }
 
-    var correlationId = httpContext.Request.Headers["X-Correlation-Id"].FirstOrDefault();
-    if (string.IsNullOrWhiteSpace(correlationId))
-    {
-        correlationId = Guid.NewGuid().ToString("N")[..12];
-    }
+    var correlationId = CorrelationIdMiddleware.GetCorrelationId(httpContext);
 
     var now = DateTimeOffset.UtcNow;
     var title = string.IsNullOrWhiteSpace(request.Title)
@@ -147,7 +145,6 @@ app.MapPost("/tickets", async (
 
     var published = await publisher.PublishTicketCreatedAsync(command, ct);
 
-    httpContext.Response.Headers["X-Correlation-Id"] = correlationId;
     httpContext.Response.Headers["X-Queue-Status"] = published ? "Published" : "BufferedForRetry";
 
     return Results.Created($"/tickets/{ticket.Id}", TicketMapper.ToDetail(ticket));
@@ -227,11 +224,7 @@ app.MapPatch("/tickets/{id:guid}/status", async (
         });
     }
 
-    var correlationId = httpContext.Request.Headers["X-Correlation-Id"].FirstOrDefault();
-    if (string.IsNullOrWhiteSpace(correlationId))
-    {
-        correlationId = Guid.NewGuid().ToString("N")[..12];
-    }
+    var correlationId = CorrelationIdMiddleware.GetCorrelationId(httpContext);
 
     var previousStatus = ticket.Status;
     var previousAssignee = ticket.AssignedTo;
@@ -299,7 +292,6 @@ app.MapPatch("/tickets/{id:guid}/status", async (
 
     await publisher.PublishTicketChangedAsync(evt, ct);
 
-    httpContext.Response.Headers["X-Correlation-Id"] = correlationId;
     return Results.Ok(TicketMapper.ToDetail(ticket));
 });
 
