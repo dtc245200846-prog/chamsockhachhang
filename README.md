@@ -1,5 +1,8 @@
 # Đề tài 07 - Hệ thống hỗ trợ yêu cầu khách hàng
 
+- **Sinh viên thực hiện:** Đặng Trần Hưng
+- **Lớp:** CNTT K23A
+
 Hệ thống tiếp nhận, phân loại và xử lý yêu cầu hỗ trợ khách hàng theo kiến trúc phân tán trên nền tảng **.NET 10 (C#)**, sử dụng **ASP.NET Core Minimal API**, **RabbitMQ**, **SignalR**, **PostgreSQL** và **Docker Compose**.
 
 ## 1. Kiến trúc hệ thống
